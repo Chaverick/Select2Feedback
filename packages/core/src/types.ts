@@ -141,6 +141,58 @@ export interface NotificationLogRecord {
   createdAt: string;
 }
 
+export type PulseEventKind = "visit" | "explorer" | "good_visit" | "retained";
+
+export interface PulseProjectBreakdown {
+  projectId: string;
+  visits: number;
+  explorers: number;
+  goodVisits: number;
+  retained: number;
+  topReferrers: Array<{ name: string; count: number }>;
+  topCountries: Array<{ name: string; count: number }>;
+}
+
+export interface PulsePageBreakdown {
+  projectId: string;
+  pageUrl: string;
+  visits: number;
+  explorers: number;
+  goodVisits: number;
+  retained: number;
+}
+
+export interface PulseSeriesPoint {
+  date: string;
+  visits: number;
+  explorers: number;
+  goodVisits: number;
+  retained: number;
+}
+
+export interface PulseSummary {
+  projectId: string | null;
+  days: number;
+  timezone: string;
+  totals: {
+    visits: number;
+    explorers: number;
+    goodVisits: number;
+    retained: number;
+  };
+  yesterday: {
+    date: string;
+    visits: number;
+    explorers: number;
+    goodVisits: number;
+    retained: number;
+    byProject: PulseProjectBreakdown[];
+  };
+  series: PulseSeriesPoint[];
+  byProject: PulseProjectBreakdown[];
+  byPage: PulsePageBreakdown[];
+}
+
 export interface WidgetConfig {
   projectId: string;
   apiBase: string;
@@ -150,6 +202,7 @@ export interface WidgetConfig {
   position?: LauncherPosition;
   enableHelpfulness?: boolean;
   enableTextSelection?: boolean;
+  enablePulse?: boolean;
   launcherLabel?: string;
   triggerSelector?: string;
   adminToken?: string;

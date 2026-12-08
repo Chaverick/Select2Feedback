@@ -3,7 +3,13 @@ import {
   formatProjectReportMarkdown,
   normalizeCategories,
 } from "@select2feedback/core";
-import type { FeedbackAnchor, FeedbackSentiment, FeedbackStatus, ProjectConfig } from "@select2feedback/core";
+import type {
+  FeedbackAnchor,
+  FeedbackSentiment,
+  FeedbackStatus,
+  ProjectConfig,
+  PulseEventKind,
+} from "@select2feedback/core";
 import type { Env } from "./env.js";
 import {
   checkRateLimit,
@@ -14,6 +20,7 @@ import {
   ensureProjectExists,
   getPinById,
   getProject,
+  getPulseSummary,
   getRatingsSummary,
   insertPin,
   insertRating,
@@ -23,6 +30,7 @@ import {
   listRecentNotifications,
   markPinsNotified,
   parseOriginsList,
+  recordPulseVisit,
   updatePin,
   upsertProject,
   upvotePin,
@@ -501,6 +509,83 @@ export async function handleRequest(
     return jsonResponse({ ok: true, summary }, 200, request, env, project);
   }
 
+  // Privacy-first GoodVisits Pulse endpoints (zero IP storage, zero cookies)
+  if (path === "/api/pulse" && request.method === "POST") {
+    const botRe =
+      /bot|crawler|spider|slurp|bingpreview|facebookexternalhit|whatsapp|telegrambot|discordbot|headlesschrome|lighthouse|pagespeed|curl|wget|python-requests|go-http-client|uptime|pingdom|datadog/i;
+    const ua = request.headers.get("User-Agent") || "";
+    if (!ua || botRe.test(ua)) {
+      return new Response(null, { status: 204, headers: corsHeaders(request, env) });
+    }
+
+    let body: Record<string, unknown>;
+    try {
+      const rawText = await request.text();
+      if (!rawText || rawText.length > 2048) {
+        return jsonResponse({ ok: false, error: "Invalid payload size." }, 400, request, env);
+      }
+      body = JSON.parse(rawText) as Record<string, unknown>;
+    } catch {
+      return jsonResponse({ ok: false, error: "Invalid JSON payload." }, 400, request, env);
+    }
+
+    const projectId = cleanProjectId(body.projectId ?? body.app);
+    const vid = cleanText(body.vid, 64);
+    const rawEvent = String(body.event ?? "");
+    const validEvents: PulseEventKind[] = ["visit", "explorer", "good_visit", "retained"];
+    if (
+      !projectId ||
+      !/^[a-zA-Z0-9_-]{8,64}$/.test(vid) ||
+      !validEvents.includes(rawEvent as PulseEventKind)
+    ) {
+      return jsonResponse({ ok: false, error: "Invalid pulse event." }, 400, request, env);
+    }
+
+    const project = await getProject(env.DB, projectId);
+    const origin = request.headers.get("Origin");
+    if (origin && !isOriginAllowed(origin, env, project)) {
+      return jsonResponse({ ok: false, error: "Origin not allowed." }, 403, request, env, project);
+    }
+
+    const rawRef = cleanText(body.referrer, 64).toLowerCase().replace(/^www\./, "");
+    const referrer =
+      !rawRef || rawRef === "chaverick.github.io"
+        ? "direct"
+        : /^[a-z0-9.-]+$/.test(rawRef)
+        ? rawRef
+        : "other";
+    const device: "desktop" | "mobile" = body.device === "mobile" ? "mobile" : "desktop";
+    const cfCountry = ((request as Request & { cf?: { country?: string } }).cf?.country ?? "unknown");
+    const country = /^[A-Z]{2}$/.test(cfCountry) ? cfCountry : "unknown";
+    const activeSec = Math.round(clampNum(body.activeSec, 0, 86400, 0));
+
+    await recordPulseVisit(env.DB, {
+      projectId,
+      visitId: vid,
+      pageUrl: cleanText(body.pageUrl, 240) || "/",
+      event: rawEvent as PulseEventKind,
+      referrer,
+      country,
+      device,
+      activeSec,
+      timeZone: env.REPORT_TIMEZONE || "America/Los_Angeles",
+    });
+
+    return new Response(null, { status: 204, headers: corsHeaders(request, env, project) });
+  }
+
+  if (path === "/api/pulse/summary" && request.method === "GET") {
+    const projectId = cleanProjectId(url.searchParams.get("project")) || undefined;
+    const project = projectId ? await getProject(env.DB, projectId) : null;
+    const days = clampNum(url.searchParams.get("days"), 1, 365, 30);
+    const summary = await getPulseSummary(env.DB, {
+      projectId,
+      days,
+      timeZone: env.REPORT_TIMEZONE || "America/Los_Angeles",
+    });
+    return jsonResponse({ ok: true, summary }, 200, request, env, project);
+  }
+
   // Reports endpoints (Markdown report + pending email report sync for GitHub Actions Gmail script)
   if (path === "/api/reports/markdown" && request.method === "GET") {
     if (!isAdminAuthorized(request, env)) {
@@ -544,7 +629,7 @@ export async function handleRequest(
     const includeNotified = url.searchParams.get("all") === "1";
     const days = clampNum(url.searchParams.get("days"), 1, 90, 30);
 
-    const [pins, projects, helpfulness] = await Promise.all([
+    const [pins, projects, helpfulness, pulse] = await Promise.all([
       listPins(env.DB, {
         projectId,
         unnotifiedOnly: !includeNotified,
@@ -552,6 +637,11 @@ export async function handleRequest(
       }),
       listProjects(env.DB),
       getRatingsSummary(env.DB, { projectId, days }),
+      getPulseSummary(env.DB, {
+        projectId,
+        days: 7,
+        timeZone: env.REPORT_TIMEZONE || "America/Los_Angeles",
+      }),
     ]);
 
     return jsonResponse(
@@ -562,6 +652,7 @@ export async function handleRequest(
         pins,
         projects,
         helpfulness,
+        pulse,
       },
       200,
       request,

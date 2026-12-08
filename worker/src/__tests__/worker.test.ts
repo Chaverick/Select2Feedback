@@ -7,10 +7,10 @@ import { handleRequest } from "../index.js";
 import type { Env } from "../env.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const MIGRATION_SQL = readFileSync(
-  resolve(__dirname, "../../migrations/0001_init.sql"),
-  "utf-8"
-);
+const MIGRATION_SQL = [
+  readFileSync(resolve(__dirname, "../../migrations/0001_init.sql"), "utf-8"),
+  readFileSync(resolve(__dirname, "../../migrations/0002_pulse_visits.sql"), "utf-8"),
+].join("\n");
 
 /**
  * Lightweight Cloudflare D1 adapter backed by Node 22's real SQLite engine (`node:sqlite`),
@@ -264,5 +264,51 @@ describe("Select2Feedback Cloudflare Worker API (SQLite D1 integration)", () => 
     expect(mdRes.status).toBe(200);
     expect(mdRes.text).toContain("67% helpful");
     expect(mdRes.text).toContain("Audio alert volume slider");
+  });
+
+  it("tracks privacy-first GoodVisits pulse funnel and exposes summary in reports", async () => {
+    const vid = "visit_test_123456";
+    // 1. Bot user-agent is silently ignored (204)
+    const botRes = await req("/api/pulse", {
+      method: "POST",
+      headers: { "User-Agent": "Googlebot/2.1" },
+      body: JSON.stringify({ projectId: "corridor-flights", vid: "bot_visit_9999", event: "visit" }),
+    });
+    expect(botRes.status).toBe(204);
+
+    // 2. Real visitor progresses visit -> explorer -> good_visit
+    for (const ev of ["visit", "explorer", "good_visit"]) {
+      const r = await req("/api/pulse", {
+        method: "POST",
+        headers: { "User-Agent": "Mozilla/5.0 Chrome/130.0", "Content-Type": "text/plain" },
+        body: JSON.stringify({
+          projectId: "corridor-flights",
+          pageUrl: "/corridor-flights/",
+          vid,
+          event: ev,
+          referrer: "reddit.com",
+          device: "desktop",
+          activeSec: ev === "good_visit" ? 125 : 10,
+        }),
+      });
+      expect(r.status).toBe(204);
+    }
+
+    const summaryRes = await req("/api/pulse/summary?project=corridor-flights&days=7");
+    expect(summaryRes.status).toBe(200);
+    expect(summaryRes.json.summary.totals).toEqual({
+      visits: 1,
+      explorers: 1,
+      goodVisits: 1,
+      retained: 0,
+    });
+    expect(summaryRes.json.summary.byProject[0].topReferrers[0]).toEqual({
+      name: "reddit.com",
+      count: 1,
+    });
+
+    const pendingRes = await req("/api/reports/pending", { admin: true });
+    expect(pendingRes.status).toBe(200);
+    expect(pendingRes.json.pulse.totals.goodVisits).toBe(1);
   });
 });

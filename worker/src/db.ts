@@ -12,6 +12,11 @@ import type {
   NotificationLogRecord,
   ProjectConfig,
   ProjectNotifyConfig,
+  PulseEventKind,
+  PulsePageBreakdown,
+  PulseProjectBreakdown,
+  PulseSeriesPoint,
+  PulseSummary,
 } from "@select2feedback/core";
 import { normalizeCategories } from "@select2feedback/core";
 
@@ -713,3 +718,249 @@ export async function checkRateLimit(
 
   return { allowed: true, remaining: Math.max(0, maxPerHour - nextCount) };
 }
+
+export function formatDateInTimezone(date: Date, timeZone: string): string {
+  try {
+    const parts = new Intl.DateTimeFormat("en-CA", {
+      timeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).formatToParts(date);
+    const y = parts.find((p) => p.type === "year")?.value ?? "2026";
+    const m = parts.find((p) => p.type === "month")?.value ?? "01";
+    const d = parts.find((p) => p.type === "day")?.value ?? "01";
+    return `${y}-${m}-${d}`;
+  } catch {
+    return date.toISOString().slice(0, 10);
+  }
+}
+
+function shiftDateKey(dateKey: string, deltaDays: number): string {
+  const [y, m, d] = dateKey.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d + deltaDays));
+  return dt.toISOString().slice(0, 10);
+}
+
+export async function recordPulseVisit(
+  db: D1Database,
+  input: {
+    projectId: string;
+    visitId: string;
+    pageUrl: string;
+    event: PulseEventKind;
+    referrer: string;
+    country: string;
+    device: "desktop" | "mobile";
+    activeSec: number;
+    timeZone: string;
+  }
+): Promise<void> {
+  const nowMs = Date.now();
+  const dayKey = formatDateInTimezone(new Date(nowMs), input.timeZone);
+  const isExplorer = input.event === "explorer" ? 1 : 0;
+  const isGood = input.event === "good_visit" || input.event === "retained" ? 1 : 0;
+  const isRetained = input.event === "retained" ? 1 : 0;
+
+  await db
+    .prepare(
+      `INSERT INTO visits (
+         project_id, visit_id, page_url, day_key, started_at,
+         referrer, country, device, is_explorer, is_good, is_retained, active_sec
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(project_id, visit_id) DO UPDATE SET
+         is_explorer = MAX(visits.is_explorer, excluded.is_explorer),
+         is_good = MAX(visits.is_good, excluded.is_good),
+         is_retained = MAX(visits.is_retained, excluded.is_retained),
+         active_sec = MAX(visits.active_sec, excluded.active_sec),
+         referrer = CASE WHEN visits.referrer = 'direct' AND excluded.referrer != 'direct' THEN excluded.referrer ELSE visits.referrer END`
+    )
+    .bind(
+      input.projectId,
+      input.visitId,
+      input.pageUrl,
+      dayKey,
+      nowMs,
+      input.referrer,
+      input.country,
+      input.device,
+      isExplorer,
+      isGood,
+      isRetained,
+      input.activeSec
+    )
+    .run();
+}
+
+interface VisitRow {
+  project_id: string;
+  page_url: string;
+  day_key: string;
+  referrer: string;
+  country: string;
+  is_explorer: number;
+  is_good: number;
+  is_retained: number;
+}
+
+function summarizeProjectBuckets(rows: VisitRow[]): PulseProjectBreakdown[] {
+  const map = new Map<
+    string,
+    {
+      projectId: string;
+      visits: number;
+      explorers: number;
+      goodVisits: number;
+      retained: number;
+      referrers: Map<string, number>;
+      countries: Map<string, number>;
+    }
+  >();
+
+  for (const r of rows) {
+    const b = map.get(r.project_id) ?? {
+      projectId: r.project_id,
+      visits: 0,
+      explorers: 0,
+      goodVisits: 0,
+      retained: 0,
+      referrers: new Map<string, number>(),
+      countries: new Map<string, number>(),
+    };
+    b.visits += 1;
+    b.explorers += Number(r.is_explorer) || 0;
+    b.goodVisits += Number(r.is_good) || 0;
+    b.retained += Number(r.is_retained) || 0;
+    b.referrers.set(r.referrer, (b.referrers.get(r.referrer) ?? 0) + 1);
+    if (r.country && r.country !== "unknown") {
+      b.countries.set(r.country, (b.countries.get(r.country) ?? 0) + 1);
+    }
+    map.set(r.project_id, b);
+  }
+
+  return Array.from(map.values())
+    .map((b) => ({
+      projectId: b.projectId,
+      visits: b.visits,
+      explorers: b.explorers,
+      goodVisits: b.goodVisits,
+      retained: b.retained,
+      topReferrers: Array.from(b.referrers.entries())
+        .sort((a, c) => c[1] - a[1])
+        .slice(0, 5)
+        .map(([name, count]) => ({ name, count })),
+      topCountries: Array.from(b.countries.entries())
+        .sort((a, c) => c[1] - a[1])
+        .slice(0, 5)
+        .map(([name, count]) => ({ name, count })),
+    }))
+    .sort((a, b) => b.goodVisits - a.goodVisits || b.visits - a.visits);
+}
+
+export async function getPulseSummary(
+  db: D1Database,
+  options: { projectId?: string; days?: number; timeZone?: string }
+): Promise<PulseSummary> {
+  const days = clampNum(options.days, 1, 365, 30);
+  const tz = options.timeZone || "America/Los_Angeles";
+  const todayKey = formatDateInTimezone(new Date(), tz);
+  const yesterdayKey = shiftDateKey(todayKey, -1);
+  const startKey = shiftDateKey(todayKey, -(days - 1));
+
+  const clauses = ["day_key >= ?"];
+  const binds: unknown[] = [startKey];
+  if (options.projectId) {
+    clauses.push("project_id = ?");
+    binds.push(options.projectId);
+  }
+
+  const { results } = await db
+    .prepare(
+      `SELECT project_id, page_url, day_key, referrer, country, is_explorer, is_good, is_retained
+       FROM visits WHERE ${clauses.join(" AND ")}`
+    )
+    .bind(...binds)
+    .all<VisitRow>();
+
+  const rows = results ?? [];
+  const totals = { visits: 0, explorers: 0, goodVisits: 0, retained: 0 };
+  const byDay = new Map<string, PulseSeriesPoint>();
+  const byPageMap = new Map<string, PulsePageBreakdown>();
+  const yesterdayRows: VisitRow[] = [];
+
+  for (const r of rows) {
+    totals.visits += 1;
+    totals.explorers += Number(r.is_explorer) || 0;
+    totals.goodVisits += Number(r.is_good) || 0;
+    totals.retained += Number(r.is_retained) || 0;
+
+    if (r.day_key === yesterdayKey) {
+      yesterdayRows.push(r);
+    }
+
+    const dayPt = byDay.get(r.day_key) ?? {
+      date: r.day_key,
+      visits: 0,
+      explorers: 0,
+      goodVisits: 0,
+      retained: 0,
+    };
+    dayPt.visits += 1;
+    dayPt.explorers += Number(r.is_explorer) || 0;
+    dayPt.goodVisits += Number(r.is_good) || 0;
+    dayPt.retained += Number(r.is_retained) || 0;
+    byDay.set(r.day_key, dayPt);
+
+    const pKey = `${r.project_id}::${r.page_url}`;
+    const pBucket = byPageMap.get(pKey) ?? {
+      projectId: r.project_id,
+      pageUrl: r.page_url,
+      visits: 0,
+      explorers: 0,
+      goodVisits: 0,
+      retained: 0,
+    };
+    pBucket.visits += 1;
+    pBucket.explorers += Number(r.is_explorer) || 0;
+    pBucket.goodVisits += Number(r.is_good) || 0;
+    pBucket.retained += Number(r.is_retained) || 0;
+    byPageMap.set(pKey, pBucket);
+  }
+
+  const series: PulseSeriesPoint[] = [];
+  for (let i = days - 1; i >= 0; i--) {
+    const dk = shiftDateKey(todayKey, -i);
+    series.push(
+      byDay.get(dk) ?? { date: dk, visits: 0, explorers: 0, goodVisits: 0, retained: 0 }
+    );
+  }
+
+  const yByProject = summarizeProjectBuckets(yesterdayRows);
+  const yTotals = yesterdayRows.reduce(
+    (acc, r) => ({
+      visits: acc.visits + 1,
+      explorers: acc.explorers + (Number(r.is_explorer) || 0),
+      goodVisits: acc.goodVisits + (Number(r.is_good) || 0),
+      retained: acc.retained + (Number(r.is_retained) || 0),
+    }),
+    { visits: 0, explorers: 0, goodVisits: 0, retained: 0 }
+  );
+
+  return {
+    projectId: options.projectId ?? null,
+    days,
+    timezone: tz,
+    totals,
+    yesterday: {
+      date: yesterdayKey,
+      ...yTotals,
+      byProject: yByProject,
+    },
+    series,
+    byProject: summarizeProjectBuckets(rows),
+    byPage: Array.from(byPageMap.values()).sort(
+      (a, b) => b.goodVisits - a.goodVisits || b.visits - a.visits
+    ),
+  };
+}
+

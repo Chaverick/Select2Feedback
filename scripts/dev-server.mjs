@@ -34,8 +34,10 @@ const MIME = {
 function createLocalD1(dbPath) {
   const sqlite = new DatabaseSync(dbPath);
   sqlite.exec("PRAGMA foreign_keys = ON;");
-  const migration = readFileSync(resolve(root, "worker/migrations/0001_init.sql"), "utf-8");
-  sqlite.exec(migration);
+  const migration1 = readFileSync(resolve(root, "worker/migrations/0001_init.sql"), "utf-8");
+  const migration2 = readFileSync(resolve(root, "worker/migrations/0002_pulse_visits.sql"), "utf-8");
+  sqlite.exec(migration1);
+  sqlite.exec(migration2);
 
   // Seed sample project, pins, and 10-day helpfulness ratings if empty
   const existing = sqlite.prepare("SELECT COUNT(*) as c FROM projects").get();

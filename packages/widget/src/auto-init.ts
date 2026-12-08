@@ -1,6 +1,7 @@
 import type { FeedbackCategoryOption, FeedbackContextMap, FeedbackTheme, WidgetConfig } from "@select2feedback/core";
 import { parseCategoryString } from "@select2feedback/core";
 import { registerSelect2FeedbackElement, Select2FeedbackElement } from "./element.js";
+import { isPulseExcluded, setPulseExcluded } from "./pulse.js";
 
 export interface GlobalSelect2FeedbackAPI {
   element: Select2FeedbackElement | null;
@@ -13,6 +14,9 @@ export interface GlobalSelect2FeedbackAPI {
   setCategories: (categories?: FeedbackCategoryOption[]) => void;
   setTheme: (theme: FeedbackTheme) => void;
   setAdminToken: (token?: string) => void;
+  trackExplore: (featureKey: string) => void;
+  setPulseExcluded: (excluded: boolean) => void;
+  isPulseExcluded: () => boolean;
 }
 
 declare global {
@@ -70,6 +74,15 @@ const api: GlobalSelect2FeedbackAPI = {
   setAdminToken(token) {
     mountedEl?.setAdminToken(token);
   },
+  trackExplore(featureKey: string) {
+    mountedEl?.trackExplore(featureKey);
+  },
+  setPulseExcluded(excluded: boolean) {
+    setPulseExcluded(excluded);
+  },
+  isPulseExcluded() {
+    return isPulseExcluded();
+  },
 };
 
 if (typeof window !== "undefined") {
@@ -99,6 +112,7 @@ function autoMountFromScript(): void {
       categories: parsedCats.length > 0 ? parsedCats : undefined,
       enableHelpfulness: current.getAttribute("data-helpfulness") !== "false",
       enableTextSelection: current.getAttribute("data-text-selection") !== "false",
+      enablePulse: current.getAttribute("data-pulse") !== "false",
       launcherLabel: current.getAttribute("data-label") || undefined,
       triggerSelector: current.getAttribute("data-trigger") || undefined,
     });

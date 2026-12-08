@@ -27,6 +27,7 @@ import type {
   WidgetConfig,
 } from "@select2feedback/core";
 import { ICONS } from "./icons.js";
+import { startPulseTracker, type PulseTrackerController } from "./pulse.js";
 import { WIDGET_STYLES } from "./styles.js";
 
 const AUTHOR_STORAGE_KEY = "s2f:author:v1";
@@ -121,6 +122,7 @@ export class Select2FeedbackElement extends HTMLElement {
     "categories",
     "enable-helpfulness",
     "enable-text-selection",
+    "enable-pulse",
     "launcher-label",
     "trigger-selector",
     "page-url",
@@ -135,6 +137,8 @@ export class Select2FeedbackElement extends HTMLElement {
   private toastLayer: HTMLDivElement;
 
   private client: Select2FeedbackClient | null = null;
+  private pulseController: PulseTrackerController | null = null;
+  private pulseKey = "";
   private projectCategories: FeedbackCategoryOption[] = [];
   private customCategories: FeedbackCategoryOption[] | undefined;
   private contextGetter?: () => FeedbackContextMap;
@@ -251,6 +255,9 @@ export class Select2FeedbackElement extends HTMLElement {
     if (config.enableTextSelection !== undefined) {
       this.setAttribute("enable-text-selection", String(config.enableTextSelection));
     }
+    if (config.enablePulse !== undefined) {
+      this.setAttribute("enable-pulse", String(config.enablePulse));
+    }
     if (config.categories !== undefined) {
       this.customCategories = config.categories;
     }
@@ -261,9 +268,14 @@ export class Select2FeedbackElement extends HTMLElement {
       this.setAdminToken(config.adminToken);
     }
     this.initClient();
+    this.ensurePulseStarted();
     this.resolveAndApplyTheme();
     this.bindCustomTrigger();
     this.renderUi();
+  }
+
+  trackExplore(featureKey: string): void {
+    this.pulseController?.trackExplore(featureKey);
   }
 
   setContextGetter(fn?: () => FeedbackContextMap): void {
@@ -331,6 +343,7 @@ export class Select2FeedbackElement extends HTMLElement {
 
   connectedCallback(): void {
     this.initClient();
+    this.ensurePulseStarted();
     this.resolveAndApplyTheme();
     this.bindCustomTrigger();
     this.attachGlobalListeners();
@@ -340,6 +353,9 @@ export class Select2FeedbackElement extends HTMLElement {
   }
 
   disconnectedCallback(): void {
+    this.pulseController?.stop();
+    this.pulseController = null;
+    this.pulseKey = "";
     this.detachGlobalListeners();
     this.unbindCustomTrigger();
     document.body.removeAttribute("data-s2f-picking");
@@ -347,11 +363,14 @@ export class Select2FeedbackElement extends HTMLElement {
   }
 
   attributeChangedCallback(name: string, _oldVal: string | null, newVal: string | null): void {
-    if (name === "project-id" || name === "api-base") {
+    if (name === "project-id" || name === "api-base" || name === "enable-pulse") {
       this.initClient();
       if (this.isConnected) {
-        void this.loadProjectConfig();
-        void this.refreshPins();
+        this.ensurePulseStarted();
+        if (name !== "enable-pulse") {
+          void this.loadProjectConfig();
+          void this.refreshPins();
+        }
       }
     } else if (name === "theme") {
       this.resolveAndApplyTheme();
@@ -365,6 +384,31 @@ export class Select2FeedbackElement extends HTMLElement {
       if (this._active !== wantActive) this.active = wantActive;
     }
     this.renderUi();
+  }
+
+  private isPulseEnabled(): boolean {
+    return this.getAttribute("enable-pulse") !== "false";
+  }
+
+  private ensurePulseStarted(): void {
+    const enabled = this.isPulseEnabled();
+    const apiBase = this.getApiBase();
+    const projectId = this.getProjectId();
+    if (!enabled || !apiBase || !projectId) {
+      this.pulseController?.stop();
+      this.pulseController = null;
+      this.pulseKey = "";
+      return;
+    }
+    const nextKey = `${projectId}::${apiBase}`;
+    if (this.pulseController && this.pulseKey === nextKey) return;
+    this.pulseController?.stop();
+    this.pulseKey = nextKey;
+    this.pulseController = startPulseTracker({
+      projectId,
+      apiBase,
+      pageUrl: window.location.pathname,
+    });
   }
 
   private getProjectId(): string {

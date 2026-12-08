@@ -120,15 +120,16 @@ async function refreshAll() {
   render();
 
   try {
-    const [projData, pinsData, summaryData] = await Promise.all([
+    const queryParams = new URLSearchParams({
+      ...(state.filters.projectId ? { project: state.filters.projectId } : {}),
+      days: String(state.filters.days),
+    }).toString();
+
+    const [projData, pinsData, summaryData, pulseData] = await Promise.all([
       api("/api/projects").catch(() => ({ projects: [], recentNotifications: [], adminProtected: false })),
       api(buildPinsQuery()),
-      api(
-        `/api/ratings/summary?${new URLSearchParams({
-          ...(state.filters.projectId ? { project: state.filters.projectId } : {}),
-          days: String(state.filters.days),
-        })}`
-      ),
+      api(`/api/ratings/summary?${queryParams}`),
+      api(`/api/pulse/summary?${queryParams}`).catch(() => ({ summary: null })),
     ]);
 
     state.projects = projData.projects || [];
@@ -136,6 +137,7 @@ async function refreshAll() {
     state.adminProtected = Boolean(projData.adminProtected);
     state.pins = pinsData.pins || [];
     state.summary = summaryData.summary || null;
+    state.pulse = pulseData.summary || null;
 
     if (state.projects.length > 0 && !state.projects.some((p) => p.id === state.embedProjectId)) {
       state.embedProjectId = state.projects[0].id;
@@ -561,6 +563,147 @@ function renderProjects() {
   `;
 }
 
+function renderPulseChart(series) {
+  if (!series || series.length === 0) {
+    return `<div class="empty-state">No visit data recorded for this window yet.</div>`;
+  }
+  const maxDay = Math.max(1, ...series.map((d) => d.visits));
+  const w = 720;
+  const h = 210;
+  const padL = 36;
+  const padR = 16;
+  const padT = 18;
+  const padB = 34;
+  const plotW = w - padL - padR;
+  const plotH = h - padT - padB;
+  const step = plotW / series.length;
+  const barW = Math.max(4, Math.min(20, step * 0.65));
+
+  const bars = series
+    .map((pt, i) => {
+      const cx = padL + i * step + step / 2;
+      const visitH = (pt.visits / maxDay) * plotH;
+      const goodH = (pt.goodVisits / maxDay) * plotH;
+      const yVisit = padT + plotH - visitH;
+      const yGood = padT + plotH - goodH;
+      const labelEvery = series.length > 20 ? 5 : series.length > 10 ? 2 : 1;
+      const showLabel = i % labelEvery === 0 || i === series.length - 1;
+      return `
+        <g>
+          <title>${pt.date}: ${pt.visits} visits · ${pt.explorers} explorers · ${pt.goodVisits} good (2m+) · ${pt.retained} retained</title>
+          ${visitH > 0 ? `<rect x="${(cx - barW / 2).toFixed(1)}" y="${yVisit.toFixed(1)}" width="${barW.toFixed(1)}" height="${visitH.toFixed(1)}" rx="2" fill="var(--border-strong)" />` : ""}
+          ${goodH > 0 ? `<rect x="${(cx - barW / 2).toFixed(1)}" y="${yGood.toFixed(1)}" width="${barW.toFixed(1)}" height="${goodH.toFixed(1)}" rx="2" fill="var(--sage)" />` : ""}
+          ${showLabel ? `<text x="${cx.toFixed(1)}" y="${h - 10}" text-anchor="middle" font-size="10.5" fill="var(--ink-muted)">${pt.date.slice(5)}</text>` : ""}
+        </g>
+      `;
+    })
+    .join("");
+
+  return `
+    <div class="chart-wrap">
+      <svg viewBox="0 0 ${w} ${h}" style="width:100%;max-width:${w}px;height:auto;display:block">
+        <line x1="${padL}" y1="${padT + plotH}" x2="${w - padR}" y2="${padT + plotH}" stroke="var(--border-strong)" />
+        <line x1="${padL}" y1="${padT}" x2="${w - padR}" y2="${padT}" stroke="var(--border)" stroke-dasharray="3 3" />
+        <text x="${padL - 8}" y="${padT + 4}" text-anchor="end" font-size="10.5" fill="var(--ink-muted)">${maxDay}</text>
+        <text x="${padL - 8}" y="${padT + plotH + 3}" text-anchor="end" font-size="10.5" fill="var(--ink-muted)">0</text>
+        ${bars}
+      </svg>
+      <div class="meta-line" style="margin-top:6px">
+        <span><strong style="color:var(--ink-muted)">■</strong> All visits</span>
+        <span><strong style="color:var(--sage)">■</strong> Good visits (2m+ active)</span>
+      </div>
+    </div>
+  `;
+}
+
+function fmtTopList(items) {
+  if (!items || items.length === 0) return "—";
+  return items.map((i) => `${i.name} (${i.count})`).join(", ");
+}
+
+function renderPulseTab() {
+  const p = state.pulse;
+  const totals = p?.totals || { visits: 0, explorers: 0, goodVisits: 0, retained: 0 };
+  return `
+    <div class="filters-bar">
+      <select id="pulse-project" class="select">
+        <option value="">All projects</option>
+        ${state.projects
+          .map(
+            (proj) =>
+              `<option value="${esc(proj.id)}" ${state.filters.projectId === proj.id ? "selected" : ""}>${esc(proj.name)}</option>`
+          )
+          .join("")}
+      </select>
+      <select id="pulse-days" class="select">
+        <option value="7" ${state.filters.days === 7 ? "selected" : ""}>Last 7 days</option>
+        <option value="30" ${state.filters.days === 30 ? "selected" : ""}>Last 30 days</option>
+        <option value="90" ${state.filters.days === 90 ? "selected" : ""}>Last 90 days</option>
+      </select>
+      <span style="font-size:12px;color:var(--ink-muted)">Privacy-first · zero cookies/IPs · append <code>?me=1</code> on any site to exclude yourself</span>
+    </div>
+
+    <div class="kpi-grid">
+      <div class="kpi-card">
+        <div class="kpi-label">Visits</div>
+        <div class="kpi-value">${totals.visits}</div>
+        <div class="kpi-sub">All non-bot sessions (${state.filters.days}d)</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Explorers</div>
+        <div class="kpi-value">${totals.explorers}</div>
+        <div class="kpi-sub">Interacted with ≥2 controls/scroll</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Good Visits (2m+)</div>
+        <div class="kpi-value" style="color:var(--accent)">${totals.goodVisits}</div>
+        <div class="kpi-sub">Active ≥2 min on visible tab</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Retained (2m+ ×2)</div>
+        <div class="kpi-value" style="color:var(--sage)">${totals.retained}</div>
+        <div class="kpi-sub">Returned ≥30m later for 2nd+ good session</div>
+      </div>
+    </div>
+
+    <section class="panel">
+      <h2 class="panel-title">Daily Visits &amp; GoodVisits Trend</h2>
+      <p class="panel-sub">Hover any bar to inspect daily funnel counts across your selected projects.</p>
+      ${renderPulseChart(p?.series || [])}
+    </section>
+
+    <section class="panel">
+      <h2 class="panel-title">Funnel by Project</h2>
+      <p class="panel-sub">Unified GoodVisits breakdown across every site running Select2Feedback.</p>
+      ${
+        !p?.byProject?.length
+          ? `<div class="empty-state">No visits recorded yet. Visits from your live sites appear automatically (localhost and <code>?me=1</code> visits are excluded).</div>`
+          : `<table class="table">
+              <thead>
+                <tr><th>Project</th><th>Visits</th><th>Explorers</th><th>Good (2m+)</th><th>Retained</th><th>Top Referrers</th><th>Countries</th></tr>
+              </thead>
+              <tbody>
+                ${p.byProject
+                  .map(
+                    (row) => `
+                    <tr>
+                      <td><strong>${esc(row.projectId)}</strong></td>
+                      <td>${row.visits}</td>
+                      <td>${row.explorers}</td>
+                      <td><span class="badge badge--accent">${row.goodVisits}</span></td>
+                      <td><span class="badge badge--sage">${row.retained}</span></td>
+                      <td style="font-size:12px;color:var(--ink-secondary)">${esc(fmtTopList(row.topReferrers))}</td>
+                      <td style="font-size:12px;color:var(--ink-secondary)">${esc(fmtTopList(row.topCountries))}</td>
+                    </tr>`
+                  )
+                  .join("")}
+              </tbody>
+            </table>`
+      }
+    </section>
+  `;
+}
+
 function render() {
   document.querySelectorAll(".nav-tab").forEach((el) => {
     el.classList.toggle("nav-tab--on", el.getAttribute("data-tab") === state.tab);
@@ -578,6 +721,7 @@ function render() {
   }
 
   if (state.tab === "inbox") root.innerHTML = renderInbox();
+  else if (state.tab === "pulse") root.innerHTML = renderPulseTab();
   else if (state.tab === "analytics") root.innerHTML = renderAnalytics();
   else root.innerHTML = renderProjects();
 
@@ -585,6 +729,16 @@ function render() {
 }
 
 function wireEvents() {
+  // Pulse tab filter listeners
+  document.getElementById("pulse-project")?.addEventListener("change", (e) => {
+    state.filters.projectId = e.target.value;
+    void refreshAll();
+  });
+  document.getElementById("pulse-days")?.addEventListener("change", (e) => {
+    state.filters.days = Number(e.target.value) || 30;
+    void refreshAll();
+  });
+
   // Inbox filter listeners
   document.getElementById("filter-project")?.addEventListener("change", (e) => {
     state.filters.projectId = e.target.value;

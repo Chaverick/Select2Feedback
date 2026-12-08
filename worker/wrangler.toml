@@ -27,6 +27,8 @@ AUTO_CREATE_PROJECTS = "true"
 DASHBOARD_URL = "https://chaverick.github.io/Select2Feedback/"
 # Optional: GitHub repo to trigger `repository_dispatch` (event_type: new-feedback) for instant Gmail reports
 GITHUB_DISPATCH_REPO = "Chaverick/Select2Feedback"
+# Timezone for daily GoodVisits & report bucketing
+REPORT_TIMEZONE = "America/Los_Angeles"
 
 # Secrets (set via `npx wrangler secret put <NAME>`):
 # - ADMIN_TOKEN           : Protects PATCH/DELETE, project config, reports, and GitHub Issue promotion

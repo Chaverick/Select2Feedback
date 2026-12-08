@@ -22,4 +22,5 @@ export interface Env {
   EMAIL_FROM?: string;
   EMAIL_TO?: string;
   RESEND_API_KEY?: string;
+  REPORT_TIMEZONE?: string;
 }
