@@ -1,0 +1,28 @@
+{
+  "name": "select2feedback",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Reusable Shadow-DOM visual & text-selection feedback widget, Cloudflare Workers + D1 backend, self-serve dashboard, automated email reports, and MCP server.",
+  "workspaces": [
+    "packages/*",
+    "worker"
+  ],
+  "scripts": {
+    "build": "npm run build -w @select2feedback/core && npm run build -w @select2feedback/widget && npm run build -w @select2feedback/react && npm run build -w @select2feedback/mcp && npm run copy:demo-widget",
+    "copy:demo-widget": "node scripts/sync-assets.mjs",
+    "typecheck": "npm run typecheck -w @select2feedback/core && npm run typecheck -w @select2feedback/widget && npm run typecheck -w @select2feedback/react && npm run typecheck -w @select2feedback/mcp && npm run typecheck -w @select2feedback/worker",
+    "test": "npm run test -w @select2feedback/core && npm run test -w @select2feedback/worker && npm run test -w @select2feedback/mcp",
+    "dev:worker": "npm run dev -w @select2feedback/worker",
+    "dev:demo": "tsx scripts/dev-server.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "esbuild": "^0.24.2",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.3",
+    "vitest": "^3.0.5"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

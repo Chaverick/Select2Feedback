@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Select2Feedback — Dashboard & Embed Studio</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="brand">
+          <h1 class="brand-title">Select2Feedback</h1>
+          <span class="brand-tag">Self-Serve Dashboard</span>
+        </div>
+        <div class="conn-bar">
+          <input
+            id="api-url-input"
+            class="input"
+            style="width: 260px"
+            placeholder="Worker API URL (e.g. https://...workers.dev)"
+          />
+          <input
+            id="admin-token-input"
+            type="password"
+            class="input"
+            style="width: 170px"
+            placeholder="Admin token (optional)"
+          />
+          <button id="connect-btn" class="btn btn-primary" type="button">Connect</button>
+          <button id="theme-toggle-btn" class="btn" type="button">Theme</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="container">
+      <nav class="nav-tabs" role="tablist">
+        <button class="nav-tab nav-tab--on" data-tab="inbox" type="button">Feedback Inbox</button>
+        <button class="nav-tab" data-tab="analytics" type="button">Helpfulness Over Time</button>
+        <button class="nav-tab" data-tab="projects" type="button">Projects &amp; 1-Line Embed</button>
+      </nav>
+
+      <div id="status-banner"></div>
+      <div id="app-root"></div>
+    </main>
+
+    <div id="toast-root"></div>
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>

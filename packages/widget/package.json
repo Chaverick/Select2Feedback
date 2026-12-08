@@ -1,0 +1,21 @@
+{
+  "name": "@select2feedback/widget",
+  "version": "1.0.0",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./iife": "./dist/select2feedback.iife.js"
+  },
+  "dependencies": {
+    "@select2feedback/core": "*"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json && esbuild src/auto-init.ts --bundle --format=iife --minify --sourcemap --target=es2020 --outfile=dist/select2feedback.iife.js && esbuild src/index.ts --bundle --format=esm --sourcemap --target=es2020 --outfile=dist/index.bundle.js",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  }
+}

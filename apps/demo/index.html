@@ -1,0 +1,419 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Select2Feedback — Interactive Demo</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --bg: #FAF9F5;
+        --bg-subtle: #F3F1EA;
+        --surface: #FFFFFF;
+        --ink: #1F1E1C;
+        --ink-secondary: #5C5952;
+        --ink-muted: #8A857C;
+        --border: rgba(31, 30, 28, 0.09);
+        --border-strong: rgba(31, 30, 28, 0.16);
+        --accent: #C96442;
+        --accent-soft: rgba(201, 100, 66, 0.11);
+        --sage: #587B64;
+        --sage-soft: rgba(88, 123, 100, 0.12);
+      }
+
+      [data-theme="dark"] {
+        --bg: #1A1917;
+        --bg-subtle: #22211E;
+        --surface: #23221F;
+        --ink: #F2EFE8;
+        --ink-secondary: #B2ACA1;
+        --ink-muted: #847F76;
+        --border: rgba(242, 239, 232, 0.10);
+        --border-strong: rgba(242, 239, 232, 0.18);
+        --accent: #D97757;
+        --accent-soft: rgba(217, 119, 87, 0.15);
+        --sage: #7DA388;
+        --sage-soft: rgba(125, 163, 136, 0.16);
+      }
+
+      *, *::before, *::after { box-sizing: border-box; }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+        line-height: 1.6;
+        transition: background-color 200ms ease, color 200ms ease;
+      }
+
+      header {
+        position: sticky;
+        top: 0;
+        z-index: 10;
+        background: color-mix(in srgb, var(--bg) 92%, transparent);
+        backdrop-filter: blur(8px);
+        border-bottom: 1px solid var(--border);
+      }
+
+      .header-inner {
+        max-width: 980px;
+        margin: 0 auto;
+        padding: 13px 20px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+
+      .logo {
+        font-family: 'Newsreader', Georgia, serif;
+        font-size: 22px;
+        font-weight: 500;
+        margin: 0;
+      }
+
+      .controls {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+
+      .btn {
+        height: 32px;
+        padding: 0 12px;
+        border-radius: 999px;
+        border: 1px solid var(--border-strong);
+        background: var(--surface);
+        color: var(--ink);
+        font-size: 12.5px;
+        font-weight: 500;
+        cursor: pointer;
+        text-decoration: none;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .btn-accent {
+        background: var(--accent);
+        border-color: var(--accent);
+        color: #FFFFFF;
+        font-weight: 600;
+      }
+
+      main {
+        max-width: 980px;
+        margin: 0 auto;
+        padding: 28px 20px 100px;
+        display: flex;
+        flex-direction: column;
+        gap: 24px;
+      }
+
+      .hero {
+        padding: 24px;
+        border-radius: 16px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+      }
+
+      .hero h2 {
+        margin: 0 0 8px;
+        font-family: 'Newsreader', Georgia, serif;
+        font-size: 30px;
+        font-weight: 500;
+        line-height: 1.2;
+      }
+
+      .hero p {
+        margin: 0;
+        color: var(--ink-secondary);
+        max-width: 66ch;
+      }
+
+      .section-card {
+        padding: 22px 24px;
+        border-radius: 16px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+      }
+
+      .section-kicker {
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--accent);
+        margin-bottom: 6px;
+      }
+
+      .section-card h3 {
+        margin: 0 0 10px;
+        font-family: 'Newsreader', Georgia, serif;
+        font-size: 22px;
+        font-weight: 500;
+      }
+
+      .context-bar {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+        padding: 12px 14px;
+        border-radius: 12px;
+        background: var(--bg-subtle);
+        font-size: 13px;
+      }
+
+      .context-bar select {
+        height: 30px;
+        padding: 0 10px;
+        border-radius: 8px;
+        border: 1px solid var(--border-strong);
+        background: var(--surface);
+        color: var(--ink);
+      }
+
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 14px;
+      }
+
+      th, td {
+        text-align: left;
+        padding: 10px 12px;
+        border-bottom: 1px solid var(--border);
+      }
+
+      th {
+        font-size: 11.5px;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: var(--ink-muted);
+      }
+
+      .pill-sage {
+        display: inline-block;
+        padding: 2px 9px;
+        border-radius: 999px;
+        background: var(--sage-soft);
+        color: var(--sage);
+        font-size: 12px;
+        font-weight: 600;
+      }
+
+      .dynamic-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+        gap: 12px;
+        margin-top: 14px;
+      }
+
+      .dyn-card {
+        padding: 14px;
+        border-radius: 12px;
+        background: var(--bg-subtle);
+        border: 1px solid var(--border);
+      }
+
+      .dyn-card h4 {
+        margin: 0 0 4px;
+        font-size: 14.5px;
+      }
+
+      .dyn-card p {
+        margin: 0;
+        font-size: 13px;
+        color: var(--ink-secondary);
+      }
+    </style>
+  </head>
+  <body>
+    <header data-feedback-region="Top Header">
+      <div class="header-inner">
+        <h1 class="logo">Select2Feedback Sandbox</h1>
+        <div class="controls">
+          <button id="custom-trigger-btn" class="btn btn-accent" type="button" data-feedback-ui="true">
+            Pin Feedback
+          </button>
+          <button id="theme-btn" class="btn" type="button">Dark mode</button>
+          <a class="btn" href="/dashboard/">Open Dashboard ↗</a>
+        </div>
+      </div>
+    </header>
+
+    <main>
+      <section class="hero" data-feedback-region="Hero Intro">
+        <h2>Click any UI element or highlight any text to leave contextual feedback.</h2>
+        <p>
+          Try highlighting a sentence below to see <strong>text-selection anchoring</strong>, clicking
+          a row in the flight fare table to see <strong>region-specific contextual categories</strong>,
+          or tapping 👍 / 👎 in the bottom-right launcher to track helpfulness over time.
+        </p>
+      </section>
+
+      <section class="section-card" data-feedback-region="App State Context">
+        <div class="section-kicker">Pluggable getContext() Hook</div>
+        <h3>Simulated Host App State</h3>
+        <div class="context-bar">
+          <label>
+            Active Route:
+            <select id="ctx-route">
+              <option value="SFO → BOM">SFO → BOM</option>
+              <option value="JFK → DEL">JFK → DEL</option>
+              <option value="SEA → BLR">SEA → BLR</option>
+            </select>
+          </label>
+          <label>
+            Cabin:
+            <select id="ctx-cabin">
+              <option value="Economy">Economy</option>
+              <option value="Premium Economy">Premium Economy</option>
+              <option value="Business">Business</option>
+            </select>
+          </label>
+          <span style="color: var(--ink-muted)">Every new pin automatically attaches these values.</span>
+        </div>
+      </section>
+
+      <article class="section-card" id="editorial-guide" data-feedback-region="Fare Policy Guide">
+        <div class="section-kicker">Text Selection + Auto-Detected Editorial Categories</div>
+        <h3>Understanding Nonstop Corridor Fares</h3>
+        <p>
+          Drag-select any phrase in this paragraph (even without opening feedback mode!) to test
+          W3C TextQuote anchoring. Notice that the composer automatically switches to editorial
+          categories like <em>Typo / Clarity</em> and <em>Accuracy</em>.
+        </p>
+        <p>
+          All nonstop fares include one carry-on bag and personal item, though basic economy tickets
+          on partner carriers may charge separately for seat selection. Flexible dates within ±3 days
+          typically reduce roundtrip pricing by 14% to 22% during shoulder season.
+        </p>
+      </article>
+
+      <section
+        class="section-card"
+        id="corridor-table"
+        data-feedback-region="Flight Corridor Table"
+        data-feedback-categories="route:Route / Hub,pricing:Pricing Quirk,bug:Bug,ux:Design / UX"
+      >
+        <div class="section-kicker">Region-Specific Contextual Categories</div>
+        <h3>Sample Flight Results (Custom `data-feedback-categories`)</h3>
+        <p style="margin-top: 0; color: var(--ink-secondary); font-size: 13.5px">
+          Clicking anything inside this section surfaces <strong>Route / Hub</strong> and
+          <strong>Pricing Quirk</strong> automatically — zero JavaScript configuration required.
+        </p>
+        <table>
+          <thead>
+            <tr>
+              <th>Corridor</th>
+              <th>Airline</th>
+              <th>Stops</th>
+              <th>Roundtrip</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr id="row-sfo-bom">
+              <td><strong>SFO → BOM</strong></td>
+              <td>Air India</td>
+              <td><span class="pill-sage">Nonstop · 16h 10m</span></td>
+              <td><strong>$1,148</strong></td>
+            </tr>
+            <tr id="row-jfk-del">
+              <td><strong>JFK → DEL</strong></td>
+              <td>United / Lufthansa</td>
+              <td>1 stop (FRA) · 18h 45m</td>
+              <td><strong>$982</strong></td>
+            </tr>
+            <tr id="row-sea-blr">
+              <td><strong>SEA → BLR</strong></td>
+              <td>Emirates</td>
+              <td>1 stop (DXB) · 20h 15m</td>
+              <td><strong>$1,230</strong></td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section class="section-card" data-feedback-region="Dynamic Cards">
+        <div class="section-kicker">Dynamic DOM &amp; Selector Resilience</div>
+        <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px">
+          <h3 style="margin: 0">Dynamic Experiment Cards</h3>
+          <div style="display: flex; gap: 8px">
+            <button id="add-card-btn" class="btn" type="button">+ Add card</button>
+            <button id="remove-card-btn" class="btn" type="button">Remove last</button>
+          </div>
+        </div>
+        <div id="dynamic-grid" class="dynamic-grid">
+          <div class="dyn-card" data-testid="card-1">
+            <h4>Card #1 · Smart Alerts</h4>
+            <p>Pin feedback here, then remove the card to test graceful off-screen pin handling.</p>
+          </div>
+          <div class="dyn-card" data-testid="card-2">
+            <h4>Card #2 · Mobile Bottom Sheet</h4>
+            <p>Resize your viewport under 640px to test the mobile bottom-sheet composer.</p>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- 1-Line Drop-In Shadow-DOM Widget -->
+    <script
+      src="/dist/select2feedback.iife.js"
+      data-project="demo-sandbox"
+      data-api=""
+      data-theme="auto"
+      data-trigger="#custom-trigger-btn"
+    ></script>
+
+    <script>
+      // Point widget to current origin API when served via `npm run dev:demo`
+      window.addEventListener("DOMContentLoaded", () => {
+        if (window.Select2Feedback) {
+          window.Select2Feedback.init({
+            projectId: "demo-sandbox",
+            apiBase: window.location.origin,
+            theme: "auto",
+            triggerSelector: "#custom-trigger-btn",
+            getContext: () => ({
+              route: document.getElementById("ctx-route").value,
+              cabin: document.getElementById("ctx-cabin").value,
+              viewport: `${window.innerWidth}x${window.innerHeight}`,
+            }),
+          });
+        }
+      });
+
+      const themeBtn = document.getElementById("theme-btn");
+      themeBtn.addEventListener("click", () => {
+        const cur = document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
+        const next = cur === "dark" ? "light" : "dark";
+        document.documentElement.setAttribute("data-theme", next);
+        themeBtn.textContent = next === "dark" ? "Light mode" : "Dark mode";
+      });
+
+      let cardCounter = 2;
+      document.getElementById("add-card-btn").addEventListener("click", () => {
+        cardCounter += 1;
+        const card = document.createElement("div");
+        card.className = "dyn-card";
+        card.setAttribute("data-testid", `card-${cardCounter}`);
+        card.innerHTML = `<h4>Card #${cardCounter} · Dynamically Mounted</h4><p>Added at ${new Date().toLocaleTimeString()} to test selector stability.</p>`;
+        document.getElementById("dynamic-grid").appendChild(card);
+      });
+
+      document.getElementById("remove-card-btn").addEventListener("click", () => {
+        const grid = document.getElementById("dynamic-grid");
+        if (grid.lastElementChild) grid.lastElementChild.remove();
+      });
+    </script>
+  </body>
+</html>

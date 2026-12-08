@@ -1,0 +1,18 @@
+{
+  "name": "@select2feedback/mcp",
+  "version": "1.0.0",
+  "type": "module",
+  "main": "./dist/server.js",
+  "types": "./dist/server.d.ts",
+  "bin": {
+    "select2feedback-mcp": "./dist/cli.js"
+  },
+  "dependencies": {
+    "@select2feedback/core": "*"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  }
+}

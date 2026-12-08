@@ -1,0 +1,47 @@
+name: Feedback Email Report (Instant + Daily Digest)
+
+on:
+  # 1. Fired immediately by the Select2Feedback Cloudflare Worker when new feedback is posted
+  repository_dispatch:
+    types: [new-feedback]
+  # 2. Daily catch-all digest at 16:00 UTC (8:00 AM PST / 9:00 AM PDT) — only sends if new pins exist
+  schedule:
+    - cron: '0 16 * * *'
+  # 3. Manual trigger for testing
+  workflow_dispatch:
+    inputs:
+      force_send:
+        description: 'Send email even if all pins were already notified (for testing)'
+        required: false
+        default: 'true'
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: select2feedback-email-report
+  cancel-in-progress: false
+
+jobs:
+  send-feedback-report:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Fetch pending feedback & send Gmail report
+        env:
+          S2F_WORKER_URL: ${{ secrets.S2F_WORKER_URL }}
+          S2F_ADMIN_TOKEN: ${{ secrets.S2F_ADMIN_TOKEN }}
+          GMAIL_ADDRESS: ${{ secrets.GMAIL_ADDRESS }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          REPORT_TO_EMAIL: ${{ secrets.REPORT_TO_EMAIL }}
+          DASHBOARD_URL: ${{ vars.DASHBOARD_URL || '' }}
+          FORCE_SEND: ${{ inputs.force_send || 'false' }}
+        run: python3 scripts/send_feedback_report.py

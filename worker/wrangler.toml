@@ -1,0 +1,36 @@
+name = "select2feedback-api"
+main = "src/index.ts"
+compatibility_date = "2025-12-01"
+
+# 1. Create your D1 database once:
+#    npx wrangler d1 create select2feedback-db
+# 2. Paste the generated database_id below, then run:
+#    npx wrangler d1 migrations apply select2feedback-db --remote
+[[d1_databases]]
+binding = "DB"
+database_name = "select2feedback-db"
+database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+migrations_dir = "migrations"
+
+# Optional: Native Cloudflare Email Service binding (free on Workers Free for verified destination addresses,
+# requires a custom domain onboarded on Cloudflare DNS). Uncomment if using Cloudflare Email Sending:
+# [[send_email]]
+# name = "EMAIL"
+# destination_address = "you@example.com"
+
+[vars]
+# Global fallback CORS allowlist (comma-separated). Per-project allowed_origins in D1 are also honored.
+ALLOWED_ORIGINS = "https://chaverick.github.io,http://localhost:3000,http://localhost:4173,http://127.0.0.1:4173"
+# Set to "true" to automatically create a project record on first feedback post (handy for personal projects)
+AUTO_CREATE_PROJECTS = "true"
+# Optional: URL to your hosted Select2Feedback Dashboard (linked inside email & webhook reports)
+DASHBOARD_URL = "https://chaverick.github.io/Select2Feedback/"
+# Optional: GitHub repo to trigger `repository_dispatch` (event_type: new-feedback) for instant Gmail reports
+GITHUB_DISPATCH_REPO = "Chaverick/Select2Feedback"
+
+# Secrets (set via `npx wrangler secret put <NAME>`):
+# - ADMIN_TOKEN           : Protects PATCH/DELETE, project config, reports, and GitHub Issue promotion
+# - GITHUB_DISPATCH_TOKEN : Fine-grained GitHub PAT (Contents: Read & Write) to trigger instant Gmail report workflow
+# - GITHUB_TOKEN          : GitHub PAT (Issues: Read & Write) for 1-click "Promote to GitHub Issue"
+# - DEFAULT_WEBHOOK_URL   : Optional Slack / Discord / ntfy.sh webhook URL for instant alerts
+# - RESEND_API_KEY        : Optional fallback email API key if not using GitHub Gmail workflow or Cloudflare Email
