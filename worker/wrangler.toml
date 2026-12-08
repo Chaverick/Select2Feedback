@@ -9,7 +9,7 @@ compatibility_date = "2025-12-01"
 [[d1_databases]]
 binding = "DB"
 database_name = "select2feedback-db"
-database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+database_id = "25b4ec40-7207-43a2-abda-820ed84d2d32"
 migrations_dir = "migrations"
 
 # Optional: Native Cloudflare Email Service binding (free on Workers Free for verified destination addresses,
