@@ -171,6 +171,9 @@ export class Select2FeedbackElement extends HTMLElement {
   private toastTimer: number | null = null;
   private flashTimer: number | null = null;
   private suppressClickUntil = 0;
+  private openedFromSelectionPill = false;
+  private pointerDownPos: { x: number; y: number } | null = null;
+  private isDraggingText = false;
   private mediaQuery: MediaQueryList | null = null;
   private themeObserver: MutationObserver | null = null;
   private boundTriggerEl: Element | null = null;
@@ -220,6 +223,9 @@ export class Select2FeedbackElement extends HTMLElement {
       this.drawerOpen = false;
       this.actionError = null;
       this.adminPromptPinAction = null;
+      this.openedFromSelectionPill = false;
+      this.pointerDownPos = null;
+      this.isDraggingText = false;
       this.clearHoverBox();
     } else {
       this.selectionPill = null;
@@ -510,6 +516,7 @@ export class Select2FeedbackElement extends HTMLElement {
     window.addEventListener("resize", this.handleViewportChange, { passive: true });
     window.addEventListener("keydown", this.handleKeyDown);
     window.addEventListener("hashchange", this.handleHashChange);
+    document.addEventListener("pointerdown", this.handlePointerDown, { passive: true });
     document.addEventListener("pointermove", this.handlePointerMove, { passive: true });
     document.addEventListener("click", this.handleClickCapture, { capture: true });
     document.addEventListener("mouseup", this.handleSelectionEnd);
@@ -530,6 +537,7 @@ export class Select2FeedbackElement extends HTMLElement {
     window.removeEventListener("resize", this.handleViewportChange);
     window.removeEventListener("keydown", this.handleKeyDown);
     window.removeEventListener("hashchange", this.handleHashChange);
+    document.removeEventListener("pointerdown", this.handlePointerDown);
     document.removeEventListener("pointermove", this.handlePointerMove);
     document.removeEventListener("click", this.handleClickCapture, { capture: true });
     document.removeEventListener("mouseup", this.handleSelectionEnd);
@@ -583,8 +591,34 @@ export class Select2FeedbackElement extends HTMLElement {
     return path.includes(this);
   }
 
+  private handlePointerDown = (e: PointerEvent): void => {
+    if (this.isEventInsideWidget(e)) return;
+    if (this.selectionPill && !this._active) {
+      this.selectionPill = null;
+      this.renderUi();
+    }
+    if (this.isPicking() && e.button === 0) {
+      this.pointerDownPos = { x: e.clientX, y: e.clientY };
+      this.isDraggingText = false;
+    } else {
+      this.pointerDownPos = null;
+      this.isDraggingText = false;
+    }
+  };
+
   private handlePointerMove = (e: PointerEvent): void => {
     if (!this.isPicking() || e.pointerType === "touch") return;
+    if (this.pointerDownPos && (e.buttons & 1) === 1) {
+      const dist = Math.hypot(
+        e.clientX - this.pointerDownPos.x,
+        e.clientY - this.pointerDownPos.y
+      );
+      if (dist > 4) {
+        this.isDraggingText = true;
+        this.clearHoverBox();
+        return;
+      }
+    }
     if (this.isEventInsideWidget(e)) {
       this.clearHoverBox();
       return;
@@ -613,54 +647,83 @@ export class Select2FeedbackElement extends HTMLElement {
     this.hoverLayer.innerHTML = `<div class="s2f-hover-outline" style="top:${Math.round(rect.top)}px;left:${Math.round(rect.left)}px;width:${Math.round(rect.width)}px;height:${Math.round(rect.height)}px" aria-hidden="true"><span class="s2f-hover-tag">${escapeHtml(label)}</span></div>`;
   }
 
+  private clearBrowserSelection(): void {
+    try {
+      window.getSelection()?.removeAllRanges();
+    } catch {
+      // ignore
+    }
+  }
+
+  private processSelection = (wasDragging: boolean): boolean => {
+    const sel = window.getSelection();
+    const captured = captureTextSelectionAnchor(sel, document);
+
+    if (!captured) {
+      if (this.selectionPill) {
+        this.selectionPill = null;
+        this.renderUi();
+      }
+      return false;
+    }
+
+    const highlightRect: HighlightRect = {
+      top: captured.rect.top,
+      left: captured.rect.left,
+      width: Math.max(captured.rect.width, 16),
+      height: Math.max(captured.rect.height, 16),
+      kind: "text",
+    };
+
+    // If already actively picking, open the composer directly for the selected text!
+    if (this.isPicking()) {
+      this.suppressClickUntil = Date.now() + 400;
+      this.startDraftFromAnchor(
+        captured.anchor,
+        captured.container,
+        captured.rect.right,
+        captured.rect.top,
+        highlightRect
+      );
+      return true;
+    }
+
+    // Otherwise (normal browsing), show a subtle floating "Comment on selection" pill
+    if (!this._active && captured.anchor.textQuote && captured.anchor.textQuote.exact.length >= 3) {
+      this.selectionPill = {
+        x: clamp(captured.rect.left + captured.rect.width / 2, 90, window.innerWidth - 90),
+        y: Math.max(44, captured.rect.top - 8),
+        anchor: captured.anchor,
+        container: captured.container,
+        rect: highlightRect,
+      };
+      this.renderUi();
+      return true;
+    }
+
+    return wasDragging;
+  };
+
   private handleSelectionEnd = (e: Event): void => {
+    const wasDragging = this.isDraggingText;
+    this.pointerDownPos = null;
+    this.isDraggingText = false;
+
     if (!this.isTextSelectionEnabled()) return;
     if (this.isEventInsideWidget(e)) return;
 
+    // In active picking mode, check synchronously BEFORE the browser's click event fires
+    if (this.isPicking()) {
+      const capturedNow = this.processSelection(wasDragging);
+      if (capturedNow || wasDragging) {
+        this.suppressClickUntil = Date.now() + 400;
+        return;
+      }
+    }
+
+    // Also run after a tick for double-click / touch word selection finalization
     window.setTimeout(() => {
-      const sel = window.getSelection();
-      const captured = captureTextSelectionAnchor(sel, document);
-
-      if (!captured) {
-        if (this.selectionPill) {
-          this.selectionPill = null;
-          this.renderUi();
-        }
-        return;
-      }
-
-      const highlightRect: HighlightRect = {
-        top: captured.rect.top,
-        left: captured.rect.left,
-        width: Math.max(captured.rect.width, 16),
-        height: Math.max(captured.rect.height, 16),
-        kind: "text",
-      };
-
-      // If already actively picking, open the composer directly for the selected text!
-      if (this.isPicking()) {
-        this.suppressClickUntil = Date.now() + 350;
-        this.startDraftFromAnchor(
-          captured.anchor,
-          captured.container,
-          captured.rect.right,
-          captured.rect.top,
-          highlightRect
-        );
-        return;
-      }
-
-      // Otherwise (normal browsing), show a subtle floating "Comment on selection" pill
-      if (!this._active && captured.anchor.textQuote && captured.anchor.textQuote.exact.length >= 3) {
-        this.selectionPill = {
-          x: clamp(captured.rect.left + captured.rect.width / 2, 90, window.innerWidth - 90),
-          y: Math.max(44, captured.rect.top - 8),
-          anchor: captured.anchor,
-          container: captured.container,
-          rect: highlightRect,
-        };
-        this.renderUi();
-      }
+      this.processSelection(wasDragging);
     }, 10);
   };
 
@@ -687,6 +750,9 @@ export class Select2FeedbackElement extends HTMLElement {
       !activeSelection.isCollapsed &&
       activeSelection.toString().trim().length >= 2
     ) {
+      e.preventDefault();
+      e.stopPropagation();
+      this.processSelection(true);
       return;
     }
 
@@ -754,6 +820,26 @@ export class Select2FeedbackElement extends HTMLElement {
     }
   }
 
+  private cancelDraft(): void {
+    const shouldExit = this.openedFromSelectionPill;
+    this.draftPin = null;
+    this.commentText = "";
+    this.selectedSentiment = undefined;
+    this.actionError = null;
+    this.openedFromSelectionPill = false;
+    this.clearBrowserSelection();
+
+    if (shouldExit) {
+      this.close();
+      return;
+    }
+
+    this.syncHostPickingState();
+    this.renderFlashLayer();
+    this.renderPinsLayer();
+    this.renderUi();
+  }
+
   private openGeneralFeedback(presetSentiment?: FeedbackSentiment): void {
     const vw = window.innerWidth;
     const vh = window.innerHeight;
@@ -778,13 +864,7 @@ export class Select2FeedbackElement extends HTMLElement {
   private handleKeyDown = (e: KeyboardEvent): void => {
     if (!this._active || e.key !== "Escape") return;
     if (this.draftPin) {
-      this.draftPin = null;
-      this.commentText = "";
-      this.selectedSentiment = undefined;
-      this.actionError = null;
-      this.syncHostPickingState();
-      this.renderFlashLayer();
-      this.renderUi();
+      this.cancelDraft();
     } else if (this.selectedPinId) {
       this.selectedPinId = null;
       this.adminPromptPinAction = null;
@@ -1040,6 +1120,8 @@ export class Select2FeedbackElement extends HTMLElement {
       this.draftPin = null;
       this.commentText = "";
       this.selectedSentiment = undefined;
+      this.openedFromSelectionPill = false;
+      this.clearBrowserSelection();
       this.showPinsOnPage = true;
       this.selectedPinId = pin.id;
       this.syncHostPickingState();
@@ -1509,6 +1591,7 @@ export class Select2FeedbackElement extends HTMLElement {
     $("s2f-selection-pill-btn")?.addEventListener("click", () => {
       const pill = this.selectionPill;
       if (!pill) return;
+      this.openedFromSelectionPill = !this._active;
       this._active = true;
       this.startDraftFromAnchor(pill.anchor, pill.container, pill.x, pill.y, pill.rect);
       void this.refreshPins();
@@ -1534,21 +1617,14 @@ export class Select2FeedbackElement extends HTMLElement {
     $("s2f-repick-btn")?.addEventListener("click", () => {
       this.draftPin = null;
       this.actionError = null;
+      this.openedFromSelectionPill = false;
+      this.clearBrowserSelection();
       this.syncHostPickingState();
       this.renderFlashLayer();
       this.renderPinsLayer();
       this.renderUi();
     });
-    const cancelDraft = () => {
-      this.draftPin = null;
-      this.commentText = "";
-      this.selectedSentiment = undefined;
-      this.actionError = null;
-      this.syncHostPickingState();
-      this.renderFlashLayer();
-      this.renderPinsLayer();
-      this.renderUi();
-    };
+    const cancelDraft = () => this.cancelDraft();
     $("s2f-cancel-draft-x")?.addEventListener("click", cancelDraft);
     $("s2f-cancel-draft-btn")?.addEventListener("click", cancelDraft);
 

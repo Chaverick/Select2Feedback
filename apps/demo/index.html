@@ -375,12 +375,23 @@
     ></script>
 
     <script>
-      // Point widget to current origin API when served via `npm run dev:demo`
+      const DEFAULT_WORKER_API = "https://select2feedback-api.armaan-shahanshah.workers.dev";
+      const isLocal =
+        window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1";
+      const resolvedApiBase =
+        new URLSearchParams(window.location.search).get("api") ||
+        (isLocal ? window.location.origin : DEFAULT_WORKER_API);
+
+      const dashLink = document.querySelector('a[href="/dashboard/"]');
+      if (dashLink && !isLocal) {
+        dashLink.setAttribute("href", "../");
+      }
+
       window.addEventListener("DOMContentLoaded", () => {
         if (window.Select2Feedback) {
           window.Select2Feedback.init({
             projectId: "demo-sandbox",
-            apiBase: window.location.origin,
+            apiBase: resolvedApiBase,
             theme: "auto",
             triggerSelector: "#custom-trigger-btn",
             getContext: () => ({

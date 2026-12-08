@@ -2,13 +2,15 @@ const STORAGE_API_KEY = "s2f:dashboard:apiUrl";
 const STORAGE_TOKEN_KEY = "s2f:dashboard:adminToken";
 const STORAGE_THEME_KEY = "s2f:dashboard:theme";
 
+const DEFAULT_WORKER_API = "https://select2feedback-api.armaan-shahanshah.workers.dev";
+
 const state = {
   apiUrl:
     new URLSearchParams(window.location.search).get("api") ||
     localStorage.getItem(STORAGE_API_KEY) ||
     (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1"
       ? window.location.origin
-      : ""),
+      : DEFAULT_WORKER_API),
   adminToken: localStorage.getItem(STORAGE_TOKEN_KEY) || "",
   tab: "inbox",
   loading: false,
